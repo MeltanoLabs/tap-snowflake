@@ -180,3 +180,34 @@ def test_arrow_batches_publish_each_file_with_its_own_state(
         for i in batches
     ]
     assert bookmarks == [2, 4, 5]
+
+
+def test_discovery_warns_only_about_missing_configured_tables(
+    caplog: pytest.LogCaptureFixture,
+):
+    catalog = Catalog.from_dict(json.loads(Path("tests/catalog.json").read_text()))
+    config = {**SAMPLE_CONFIG, "tables": ["TPCH_SF1.CUSTOMER", "TPCH_SF1.MISSING"]}
+    tap = TapSnowflake(config=config, catalog=catalog, validate_config=False)
+    connector = tap.streams["tpch_sf1-customer"].connector
+    inspector = mock.Mock()
+    inspector.get_multi_pk_constraint.return_value = {}
+    inspector.get_view_names.return_value = []
+    inspector.get_multi_columns.side_effect = [
+        {("tpch_sf1", "customer"): [], ("tpch_sf1", "unrequested"): []},
+        {},
+    ]
+    entry = {"tap_stream_id": "tpch_sf1-customer"}
+
+    with (
+        mock.patch.object(connector, "create_engine"),
+        mock.patch("tap_snowflake.client.sqlalchemy.inspect", return_value=inspector),
+        mock.patch.object(connector, "discover_catalog_entry") as discover,
+    ):
+        discover.return_value.to_dict.return_value = entry
+        assert connector.discover_catalog_entries(reflect_indices=False) == [entry]
+
+    assert (
+        "Configured Snowflake tables were not discovered: tpch_sf1.missing"
+        in caplog.text
+    )
+    discover.assert_called_once()
