@@ -246,10 +246,6 @@ class SnowflakeConnector(SQLConnector):
                 if schema_name.lower() != "information_schema"
             ]
 
-        object_kinds = (
-            (sqlalchemy.engine.reflection.ObjectKind.TABLE, False),
-            (sqlalchemy.engine.reflection.ObjectKind.ANY_VIEW, True),
-        )
         for schema_name in table_schema_names:
             # Iterate through each table and view of relevant schemas
             if schema_name in exclude_schemas:
@@ -262,11 +258,18 @@ class SnowflakeConnector(SQLConnector):
             else:
                 indices = {}
 
-            for object_kind, is_view in object_kinds:
-                columns = inspected.get_multi_columns(
-                    schema=schema_name,
-                    kind=object_kind,
-                )
+            # Snowflake bulk column reflection returns both tables and views.
+            all_columns = inspected.get_multi_columns(
+                schema=schema_name,
+                kind=sqlalchemy.engine.reflection.ObjectKind.ANY,
+            )
+            views = set(inspected.get_view_names(schema=schema_name))
+            for is_view in (False, True):
+                columns = {
+                    key: value
+                    for key, value in all_columns.items()
+                    if (key[1] in views) == is_view
+                }
 
                 result.extend(
                     self.discover_catalog_entry(
