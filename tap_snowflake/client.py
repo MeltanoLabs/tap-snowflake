@@ -231,7 +231,8 @@ class SnowflakeConnector(SQLConnector):
             The discovered catalog entries as a list.
         """
         result: list[dict] = []
-        tables = [t.lower() for t in self.config.get("tables", [])]
+        tables = {t.lower() for t in self.config.get("tables", [])}
+        missing_tables = tables.copy()
         engine = self.create_engine()
         inspected = sqlalchemy.inspect(engine)
         table_schema_names: list[str] = list(
@@ -268,8 +269,11 @@ class SnowflakeConnector(SQLConnector):
                     kind=object_kind,
                 )
 
-                result.extend(
-                    self.discover_catalog_entry(
+                for schema, table in columns:
+                    qualified_name = f"{schema_name}.{table}"
+                    if tables and qualified_name not in tables:
+                        continue
+                    entry = self.discover_catalog_entry(
                         engine,
                         inspected,
                         schema_name,
@@ -278,10 +282,15 @@ class SnowflakeConnector(SQLConnector):
                         reflected_columns=columns[schema, table],
                         reflected_pk=primary_keys.get((schema, table)),
                         reflected_indices=indices.get((schema, table), []),
-                    ).to_dict()
-                    for schema, table in columns
-                    if not tables or (f"{schema_name}.{table}" in tables)
-                )
+                    )
+                    result.append(entry.to_dict())
+                    missing_tables.discard(qualified_name)
+
+        if missing_tables:
+            self.logger.warning(
+                "Configured Snowflake tables were not discovered: %s",
+                ", ".join(sorted(missing_tables)),
+            )
 
         return result
 
