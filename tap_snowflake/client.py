@@ -259,25 +259,32 @@ class SnowflakeConnector(SQLConnector):
                 indices = {}
 
             # Snowflake bulk column reflection returns both tables and views.
-            columns = inspected.get_multi_columns(
+            all_columns = inspected.get_multi_columns(
                 schema=schema_name,
                 kind=sqlalchemy.engine.reflection.ObjectKind.ANY,
             )
             views = set(inspected.get_view_names(schema=schema_name))
-            result.extend(
-                self.discover_catalog_entry(
-                    engine,
-                    inspected,
-                    schema_name,
-                    table,
-                    table in views,
-                    reflected_columns=columns[schema, table],
-                    reflected_pk=primary_keys.get((schema, table)),
-                    reflected_indices=indices.get((schema, table), []),
-                ).to_dict()
-                for schema, table in columns
-                if not tables or (f"{schema_name}.{table}" in tables)
-            )
+            for is_view in (False, True):
+                columns = {
+                    key: value
+                    for key, value in all_columns.items()
+                    if (key[1] in views) == is_view
+                }
+
+                result.extend(
+                    self.discover_catalog_entry(
+                        engine,
+                        inspected,
+                        schema_name,
+                        table,
+                        is_view,
+                        reflected_columns=columns[schema, table],
+                        reflected_pk=primary_keys.get((schema, table)),
+                        reflected_indices=indices.get((schema, table), []),
+                    ).to_dict()
+                    for schema, table in columns
+                    if not tables or (f"{schema_name}.{table}" in tables)
+                )
 
         return result
 
