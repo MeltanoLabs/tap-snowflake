@@ -269,7 +269,7 @@ class SnowflakeConnector(SQLConnector):
                     kind=object_kind,
                 )
 
-                for schema, table in columns:
+                for (schema, table), reflected_columns in columns.items():
                     qualified_name = f"{schema_name}.{table}"
                     if tables and qualified_name not in tables:
                         continue
@@ -279,7 +279,7 @@ class SnowflakeConnector(SQLConnector):
                         schema_name,
                         table,
                         is_view,
-                        reflected_columns=columns[schema, table],
+                        reflected_columns=reflected_columns,
                         reflected_pk=primary_keys.get((schema, table)),
                         reflected_indices=indices.get((schema, table), []),
                     )
