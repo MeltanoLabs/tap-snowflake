@@ -191,6 +191,7 @@ def test_discovery_warns_only_about_missing_configured_tables(
     connector = tap.streams["tpch_sf1-customer"].connector
     inspector = mock.Mock()
     inspector.get_multi_pk_constraint.return_value = {}
+    inspector.get_view_names.return_value = []
     inspector.get_multi_columns.side_effect = [
         {("tpch_sf1", "customer"): [], ("tpch_sf1", "unrequested"): []},
         {},
